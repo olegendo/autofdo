@@ -53,6 +53,8 @@ class SubprogramInfo {
         callsite_directory_(NULL),
         callsite_filename_(NULL),
         callsite_line_(0),
+        callsite_column_(0),
+        decl_column_(0),
         callsite_discr_(0),
         abstract_origin_(0),
         specification_(0),
@@ -68,6 +70,13 @@ class SubprogramInfo {
   const string& name() const { return name_; }
   // True if name() is DW_AT_linkage_name (C++ mangled name or asm label).
   void set_name_is_linkage() { name_is_linkage_ = true; }
+  // DW_AT_call_column of an inlined instance, DW_AT_decl_column of a
+  // subprogram.
+  void set_callsite_column(uint32 column) { callsite_column_ = column; }
+  uint32 callsite_column() const { return callsite_column_; }
+  void set_decl_column(uint32 column) { decl_column_ = column; }
+  uint32 decl_column() const { return decl_column_; }
+  bool name_is_linkage() const { return name_is_linkage_; }
 
   // Address ranges are specified in the DWARF file as a reference to
   // a range list or a pair of DIEs specifying a single range.
@@ -140,6 +149,8 @@ class SubprogramInfo {
   const char *callsite_directory_;
   const char *callsite_filename_;
   uint32 callsite_line_;
+  uint32 callsite_column_;
+  uint32 decl_column_;
   uint32 callsite_discr_;
   uint64 abstract_origin_;
   uint64 specification_;

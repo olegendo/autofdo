@@ -302,6 +302,14 @@ void InlineStackHandler::ProcessAttributeUnsigned(
               form == DW_FORM_data4);
         subprogram_stack_.back()->set_callsite_line(data);
         break;
+      case DW_AT_call_column:
+        subprogram_stack_.back()->set_callsite_column(data);
+        break;
+      case DW_AT_decl_column:
+        if (die_stack_.back() == DW_TAG_subprogram) {
+          subprogram_stack_.back()->set_decl_column(data);
+        }
+        break;
       case DW_AT_GNU_discriminator:
         CHECK(form == DW_FORM_data1 ||
               form == DW_FORM_data2 ||
@@ -494,6 +502,14 @@ void InlineStackHandler::ProcessAttributeSigned(
         subprogram_stack_.back()->set_callsite_line(data);
         break;
 
+      case DW_AT_call_column:
+        subprogram_stack_.back()->set_callsite_column(data);
+        break;
+      case DW_AT_decl_column:
+        if (die_stack_.back() == DW_TAG_subprogram) {
+          subprogram_stack_.back()->set_decl_column(data);
+        }
+        break;
       case DW_AT_GNU_discriminator:
         if (form == DW_FORM_implicit_const) {
           subprogram_stack_.back()->set_callsite_discr(data);

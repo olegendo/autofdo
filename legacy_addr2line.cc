@@ -259,6 +259,24 @@ void Google3Addr2line::GetInlineStack(uint64_t address,
     const SubprogramInfo *canonical_parent =
         inline_stack_handler_->GetDeclaration(subprog->parent());
     CHECK(subprog->parent() != NULL);
+    // GCC emits inlined instances of a function in itself whose call position
+    // is the declaration of the function (DW_AT_call_line / _column equal
+    // DW_AT_decl_line / _column of the abstract origin).  That is no call
+    // position of the caller, the code of the instance is the code of the
+    // caller: skip the frame.
+    {
+      const SubprogramInfo *origin =
+          inline_stack_handler_->GetAbstractOrigin(subprog);
+      const SubprogramInfo *parent_origin =
+          inline_stack_handler_->GetAbstractOrigin(subprog->parent());
+      if (origin != subprog && origin == parent_origin &&
+          subprog->callsite_line() != 0 &&
+          subprog->callsite_line() == origin->callsite_line() &&
+          subprog->callsite_column() == origin->decl_column()) {
+        subprog = subprog->parent();
+        continue;
+      }
+    }
     uint32_t start_line = inline_stack_handler_->GetAbstractOrigin(
         subprog->parent())->callsite_line();
     if (start_line == 0)
