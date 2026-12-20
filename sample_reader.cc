@@ -214,6 +214,21 @@ bool TextSampleReaderWriter::Append(const std::string &profile_file) {
     }
     branch_count_map_[Branch(from, to)] += count;
   }
+
+  // Reads in the optional address_timestamp_map: a count and "addr:timestamp"
+  // lines (hex address, decimal timestamp; the first address of a function
+  // is enough).  Files without the section are accepted.
+  if (1 == fscanf(fp, "%" SCNu64 "\n", &num_records)) {
+    for (int i = 0; i < num_records; i++) {
+      uint64_t addr, timestamp;
+      if (2 != fscanf(fp, "%" SCNx64 ":%" SCNu64 "\n", &addr, &timestamp)) {
+        LOG(ERROR) << "Error reading from " << profile_file;
+        fclose(fp);
+        return false;
+      }
+      address_timestamp_map_.insert({addr, timestamp});
+    }
+  }
   fclose(fp);
   return true;
 }
