@@ -250,6 +250,7 @@ void InlineStackHandler::ProcessAttributeString(
     if (attr == DW_AT_MIPS_linkage_name
         || attr == DW_AT_linkage_name) {
       subprogram_stack_.back()->set_name(data);
+      subprogram_stack_.back()->set_name_is_linkage();
     } else if (attr == DW_AT_name &&
                subprogram_stack_.back()->name().empty()) {
       subprogram_stack_.back()->set_name(data);

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 
 #include "base/integral_types.h"
@@ -76,6 +77,8 @@ class LineIdentifier;
 class ElfReader;
 class AddressToLineMap;
 
+class SubprogramInfo;
+
 class Google3Addr2line : public Addr2line {
  public:
   explicit Google3Addr2line(const string &binary_name);
@@ -87,6 +90,9 @@ class Google3Addr2line : public Addr2line {
   AddressToLineMap *line_map_;
   InlineStackHandler *inline_stack_handler_;
   ElfReader *elf_;
+  // Names with the user label prefix; SourceInfo::func_name points into it.
+  mutable std::set<std::string> prefixed_names_;
+  const char *SymbolName(const SubprogramInfo *subprog) const;
   DISALLOW_COPY_AND_ASSIGN(Google3Addr2line);
 };
 #endif

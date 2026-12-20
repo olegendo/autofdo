@@ -46,6 +46,7 @@ class SubprogramInfo {
       : offset_(offset),
         parent_(parent),
         name_(),
+        name_is_linkage_(false),
         address_ranges_(),
         inlined_(inlined),
         comp_directory_(NULL),
@@ -65,6 +66,8 @@ class SubprogramInfo {
 
   void set_name(const char *name) { name_.assign(name); }
   const string& name() const { return name_; }
+  // True if name() is DW_AT_linkage_name (C++ mangled name or asm label).
+  void set_name_is_linkage() { name_is_linkage_ = true; }
 
   // Address ranges are specified in the DWARF file as a reference to
   // a range list or a pair of DIEs specifying a single range.
@@ -130,6 +133,7 @@ class SubprogramInfo {
   // The name may come from a .dwo file's string table, which will be
   // destroyed before we're done, so we need to make a copy.
   string name_;
+  bool name_is_linkage_;
   AddressRangeList::RangeList address_ranges_;
   bool inlined_;
   const char *comp_directory_;  // working dir of compilation.

@@ -18,6 +18,11 @@
 
 #include <string.h>
 
+#include <string>
+
+#include "third_party/abseil/absl/flags/flag.h"
+#include "third_party/abseil/absl/strings/match.h"
+
 #include "base/logging.h"
 #include "symbolize/bytereader.h"
 #include "symbolize/dwarf2reader.h"
@@ -26,6 +31,11 @@
 #include "symbolize/functioninfo.h"
 #include "symbolize/elf_reader.h"
 #include "symbol_map.h"
+
+ABSL_FLAG(std::string, symbol_prefix, "",
+          "User label prefix of the target (e.g. \"_\" on sh-elf).  The symbol "
+          "table names of the binary have it, the DWARF function names of "
+          "inlined callees do not: it is prepended to them.");
 
 namespace {
 void GetSection(const devtools_crosstool_autofdo::SectionMap &sections,
@@ -188,6 +198,18 @@ bool Google3Addr2line::Prepare() {
   return true;
 }
 
+// Symbol name of the function that SUBPROG declares.  DW_AT_linkage_name is
+// the symbol name (an asm label as written), except that a mangled name
+// ("_Z...") lacks the user label prefix, as does DW_AT_name.
+const char *Google3Addr2line::SymbolName(const SubprogramInfo *subprog) const {
+  const std::string &name = subprog->name();
+  const std::string prefix = absl::GetFlag(FLAGS_symbol_prefix);
+  if (prefix.empty() || name.empty() ||
+      (subprog->name_is_linkage() && !absl::StartsWith(name, "_Z")))
+    return name.c_str();
+  return prefixed_names_.insert(prefix + name).first->c_str();
+}
+
 void Google3Addr2line::GetInlineStack(uint64_t address,
                                       SourceStack *stack) const {
   AddressToLineMap::const_iterator iter = line_map_->upper_bound(address);
@@ -210,7 +232,7 @@ void Google3Addr2line::GetInlineStack(uint64_t address,
   if (subprog != NULL) {
     const SubprogramInfo *declaration =
         inline_stack_handler_->GetDeclaration(subprog);
-    function_name = declaration->name().c_str();
+    function_name = SymbolName(declaration);
     start_line =
         inline_stack_handler_->GetAbstractOrigin(subprog)->callsite_line();
     if (start_line == 0)
@@ -254,7 +276,7 @@ void Google3Addr2line::GetInlineStack(uint64_t address,
     }
 
     stack->push_back(SourceInfo(
-        canonical_parent->name().c_str(),
+        SymbolName(canonical_parent),
         dir_name,
         subprog->callsite_filename(),
         start_line,
