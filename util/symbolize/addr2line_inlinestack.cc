@@ -258,6 +258,18 @@ void InlineStackHandler::ProcessAttributeString(
   }
 }
 
+// Records DW_AT_decl_file (index FILE_NUM of the file table of the unit) of
+// the current subprogram.
+void InlineStackHandler::SetDeclFile(int64 file_num) {
+  if (file_names_ == NULL || file_num <= 0 || file_num >= file_names_->size())
+    return;
+  const FileVector::value_type &file = (*file_names_)[file_num];
+  const char *dir = NULL;
+  if (directory_names_ != NULL && file.first < directory_names_->size())
+    dir = (*directory_names_)[file.first];
+  subprogram_stack_.back()->set_decl_file(dir, file.second);
+}
+
 void InlineStackHandler::ProcessAttributeUnsigned(
     uint64 offset,
     enum DwarfAttribute attr,
@@ -301,6 +313,9 @@ void InlineStackHandler::ProcessAttributeUnsigned(
               form == DW_FORM_data2 ||
               form == DW_FORM_data4);
         subprogram_stack_.back()->set_callsite_line(data);
+        break;
+      case DW_AT_decl_file:
+        if (die_stack_.back() == DW_TAG_subprogram) SetDeclFile(data);
         break;
       case DW_AT_call_column:
         subprogram_stack_.back()->set_callsite_column(data);
@@ -502,6 +517,9 @@ void InlineStackHandler::ProcessAttributeSigned(
         subprogram_stack_.back()->set_callsite_line(data);
         break;
 
+      case DW_AT_decl_file:
+        if (die_stack_.back() == DW_TAG_subprogram) SetDeclFile(data);
+        break;
       case DW_AT_call_column:
         subprogram_stack_.back()->set_callsite_column(data);
         break;

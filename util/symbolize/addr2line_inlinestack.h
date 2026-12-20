@@ -52,6 +52,8 @@ class SubprogramInfo {
         comp_directory_(NULL),
         callsite_directory_(NULL),
         callsite_filename_(NULL),
+        decl_directory_(NULL),
+        decl_filename_(NULL),
         callsite_line_(0),
         callsite_column_(0),
         decl_column_(0),
@@ -111,6 +113,14 @@ class SubprogramInfo {
     return callsite_filename_;
   }
 
+  // DW_AT_decl_file of a subprogram.
+  void set_decl_file(const char *dir, const char *file) {
+    decl_directory_ = dir;
+    decl_filename_ = file;
+  }
+  const char *decl_directory() const { return decl_directory_; }
+  const char *decl_filename() const { return decl_filename_; }
+
   // Returns a string representing the filename of this callsite.
   //
   // Args:
@@ -148,6 +158,8 @@ class SubprogramInfo {
   const char *comp_directory_;  // working dir of compilation.
   const char *callsite_directory_;
   const char *callsite_filename_;
+  const char *decl_directory_;
+  const char *decl_filename_;
   uint32 callsite_line_;
   uint32 callsite_column_;
   uint32 decl_column_;
@@ -215,6 +227,7 @@ class InlineStackHandler: public Dwarf2Handler {
                                       enum DwarfForm form,
                                       const char *data);
 
+  void SetDeclFile(int64 file_num);
   virtual void ProcessAttributeUnsigned(uint64 offset,
                                         enum DwarfAttribute attr,
                                         enum DwarfForm form,

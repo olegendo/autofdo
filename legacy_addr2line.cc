@@ -248,9 +248,24 @@ void Google3Addr2line::GetInlineStack(uint64_t address,
     dir_name = comp_dir / dir_name;
   }
 
+  // The file of the function itself, not of the line row: the first
+  // instructions of a function can carry a row of another file (inlined code
+  // without a range of its own).
+  const char *leaf_file = LI.file.second;
+  if (subprog != NULL && !subprog->inlined()) {
+    const SubprogramInfo *declaration =
+        inline_stack_handler_->GetDeclaration(subprog);
+    if (declaration->decl_filename() != NULL) {
+      leaf_file = declaration->decl_filename();
+      dir_name = declaration->decl_directory() != NULL
+                     ? declaration->decl_directory() : "";
+      if (!dir_name.is_absolute() && comp_dir != nullptr)
+        dir_name = comp_dir / dir_name;
+    }
+  }
   stack->push_back(SourceInfo(function_name,
                               dir_name,
-                              LI.file.second,
+                              leaf_file,
                               start_line,
                               LI.line,
                               LI.discriminator));
