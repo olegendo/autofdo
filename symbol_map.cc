@@ -60,6 +60,12 @@ ABSL_FLAG(bool, use_two_pass_aggregation, false,
           "GCOV-only (gcov_version>=3, non-LLVM): pass 1 MAX per "
           "(line, base, copy_id); pass 2 SUM after stripping copy_id in "
           "ProfileCreator before write.");
+ABSL_FLAG(bool, credit_callsite_counts, false,
+          "GCOV-only: the position of the call in the caller of an inlined "
+          "instance gets at least the count of the instructions of the "
+          "instance (instructions of an inlined call often have no line of "
+          "the call itself, so the count of the call position is 0, which "
+          "reads as cold; exact counts of a simulator make that visible).");
 ABSL_FLAG(bool, use_discriminator_multiply_factor, true,
           "Tell the symbol map whether to use discriminator multiply factors.");
 #if defined(HAVE_LLVM)
@@ -586,6 +592,10 @@ Symbol *SymbolMap::TraverseInlineStack(absl::string_view symbol_name,
   if (src.empty()) return nullptr;
   bool use_discriminator_encoding =
       absl::GetFlag(FLAGS_use_discriminator_encoding);
+  const bool use_two_pass = absl::GetFlag(FLAGS_use_two_pass_aggregation);
+  const bool credit_callsites =
+      absl::GetFlag(FLAGS_credit_callsite_counts) &&
+      (data_source == PERFDATA || data_source == AFDOPROTO);
   Symbol *symbol = map_.find(symbol_name)->second;
   symbol->total_count += count;
   const SourceInfo &info = src[src.size() - 1];
@@ -597,6 +607,13 @@ Symbol *SymbolMap::TraverseInlineStack(absl::string_view symbol_name,
     if ((data_source == PERFDATA || data_source == AFDOPROTO) &&
         src[i].HasInvalidInfo())
       break;
+    if (credit_callsites && count > 0) {
+      // The count of the call position, as in AddSourceCount: MAX.
+      uint64_t pos = use_two_pass ? src[i].OffsetWithCopyID()
+                                  : src[i].Offset(use_discriminator_encoding);
+      if (count > symbol->pos_counts[pos].count)
+        symbol->pos_counts[pos].count = count;
+    }
     std::pair<CallsiteMap::iterator, bool> ret =
         symbol->callsites.insert(CallsiteMap::value_type(
             Callsite{.location = src[i].Offset(use_discriminator_encoding),
