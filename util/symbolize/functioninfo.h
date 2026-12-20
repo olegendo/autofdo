@@ -144,7 +144,13 @@ class AddressToLineMap {
   }
 
   void AddActual(uint64 addr, uint64 logical_num) {
-    line_map_[addr] = logical_num;
+    // logical_num 0 is the end of a line sequence.  With -ffunction-sections
+    // every function is a sequence and the next sequence can start at the
+    // address where this one ends: do not hide a row that is already there.
+    if (logical_num == 0)
+      line_map_.emplace(addr, 0);
+    else
+      line_map_[addr] = logical_num;
   }
 
   const_iterator begin() const {
