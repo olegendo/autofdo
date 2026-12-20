@@ -118,6 +118,50 @@ class Elf64 {
 };
 
 
+// Byte order of ELF files of the other endianness than the host (e.g. SH
+// big endian): the headers and symbols are swapped after reading them.
+static inline void Swap(uint16_t *x) { *x = __builtin_bswap16(*x); }
+static inline void Swap(uint32_t *x) { *x = __builtin_bswap32(*x); }
+static inline void Swap(uint64_t *x) { *x = __builtin_bswap64(*x); }
+static inline void Swap(int32_t *x) { *x = __builtin_bswap32(*x); }
+static inline void Swap(int64_t *x) { *x = __builtin_bswap64(*x); }
+static void SwapFields(Elf32_Ehdr *h) {
+  Swap(&h->e_type); Swap(&h->e_machine); Swap(&h->e_version);
+  Swap(&h->e_entry); Swap(&h->e_phoff); Swap(&h->e_shoff); Swap(&h->e_flags);
+  Swap(&h->e_ehsize); Swap(&h->e_phentsize); Swap(&h->e_phnum);
+  Swap(&h->e_shentsize); Swap(&h->e_shnum); Swap(&h->e_shstrndx);
+}
+static void SwapFields(Elf64_Ehdr *h) {
+  Swap(&h->e_type); Swap(&h->e_machine); Swap(&h->e_version);
+  Swap(&h->e_entry); Swap(&h->e_phoff); Swap(&h->e_shoff); Swap(&h->e_flags);
+  Swap(&h->e_ehsize); Swap(&h->e_phentsize); Swap(&h->e_phnum);
+  Swap(&h->e_shentsize); Swap(&h->e_shnum); Swap(&h->e_shstrndx);
+}
+static void SwapFields(Elf32_Shdr *h) {
+  Swap(&h->sh_name); Swap(&h->sh_type); Swap(&h->sh_flags); Swap(&h->sh_addr);
+  Swap(&h->sh_offset); Swap(&h->sh_size); Swap(&h->sh_link); Swap(&h->sh_info);
+  Swap(&h->sh_addralign); Swap(&h->sh_entsize);
+}
+static void SwapFields(Elf64_Shdr *h) {
+  Swap(&h->sh_name); Swap(&h->sh_type); Swap(&h->sh_flags); Swap(&h->sh_addr);
+  Swap(&h->sh_offset); Swap(&h->sh_size); Swap(&h->sh_link); Swap(&h->sh_info);
+  Swap(&h->sh_addralign); Swap(&h->sh_entsize);
+}
+static void SwapFields(Elf32_Phdr *h) {
+  Swap(&h->p_type); Swap(&h->p_offset); Swap(&h->p_vaddr); Swap(&h->p_paddr);
+  Swap(&h->p_filesz); Swap(&h->p_memsz); Swap(&h->p_flags); Swap(&h->p_align);
+}
+static void SwapFields(Elf64_Phdr *h) {
+  Swap(&h->p_type); Swap(&h->p_flags); Swap(&h->p_offset); Swap(&h->p_vaddr);
+  Swap(&h->p_paddr); Swap(&h->p_filesz); Swap(&h->p_memsz); Swap(&h->p_align);
+}
+static void SwapFields(Elf32_Sym *s) {
+  Swap(&s->st_name); Swap(&s->st_value); Swap(&s->st_size); Swap(&s->st_shndx);
+}
+static void SwapFields(Elf64_Sym *s) {
+  Swap(&s->st_name); Swap(&s->st_shndx); Swap(&s->st_value); Swap(&s->st_size);
+}
+
 // ElfSectionReader mmaps a section of an ELF file ("section" is ELF
 // terminology). The ElfReaderImpl object providing the section header
 // must exist for the lifetime of this object.
@@ -185,6 +229,7 @@ class SymbolIterator {
   SymbolIterator(ElfReaderImpl<ElfArch> *reader,
                  typename ElfArch::Word section_type)
       : symbol_section_(reader->GetSectionByType(section_type)),
+        swap_(reader->swap_),
         string_section_(NULL),
         num_symbols_in_section_(0),
         symbol_within_section_(0) {
@@ -217,9 +262,14 @@ class SymbolIterator {
   // REQUIRES: !done()
   const typename ElfArch::Sym *GetSymbol() const {
     CHECK(!done());
-    return reinterpret_cast<const typename ElfArch::Sym*>(
-        symbol_section_->GetOffset(symbol_within_section_ *
-                                   symbol_section_->header().sh_entsize));
+    const typename ElfArch::Sym *sym =
+        reinterpret_cast<const typename ElfArch::Sym*>(
+            symbol_section_->GetOffset(symbol_within_section_ *
+                                       symbol_section_->header().sh_entsize));
+    if (!swap_) return sym;
+    swapped_sym_ = *sym;
+    SwapFields(&swapped_sym_);
+    return &swapped_sym_;
   }
 
   // Return the name of the current symbol, NULL if it has none.
@@ -233,6 +283,8 @@ class SymbolIterator {
 
  private:
   const ElfSectionReader<ElfArch> *const symbol_section_;
+  const bool swap_;
+  mutable typename ElfArch::Sym swapped_sym_;
   const ElfSectionReader<ElfArch> *string_section_;
   int num_symbols_in_section_;
   int symbol_within_section_;
@@ -268,6 +320,7 @@ class ElfReaderImpl {
     string error;
     CHECK(IsArchElfFile(fd, &error)) << " Could not parse file: " << error;
     is_dwp_ = MyHasSuffixString(path, ".dwp");
+    swap_ = IsForeignByteOrder(fd);
     ParseHeaders(fd, path);
   }
 
@@ -301,17 +354,28 @@ class ElfReaderImpl {
       return false;
     }
 
-    int endian = 0;
-    if (header[EI_DATA] == ELFDATA2LSB)
-      endian = __LITTLE_ENDIAN;
-    else if (header[EI_DATA] == ELFDATA2MSB)
-      endian = __BIG_ENDIAN;
-    if (endian != __BYTE_ORDER) {
-      if (error != NULL) *error = "Different byte order";
+    // Files of the other byte order are read by swapping (see swap_).
+    if (header[EI_DATA] != ELFDATA2LSB && header[EI_DATA] != ELFDATA2MSB) {
+      if (error != NULL) *error = "Unknown byte order";
       return false;
     }
 
     return true;
+  }
+
+  // The byte order of the file, e_ident[EI_DATA] (ELFDATANONE if the
+  // header cannot be read).
+  static unsigned char ByteOrderOf(int fd) {
+    unsigned char header[EI_NIDENT];
+    if (pread(fd, header, sizeof(header), 0) != sizeof(header))
+      return ELFDATANONE;
+    return header[EI_DATA];
+  }
+
+  // True if the file has the other byte order than the host.
+  static bool IsForeignByteOrder(int fd) {
+    return ByteOrderOf(fd) !=
+           (__BYTE_ORDER == __BIG_ENDIAN ? ELFDATA2MSB : ELFDATA2LSB);
   }
 
   void VisitSymbols(typename ElfArch::Word section_type,
@@ -578,6 +642,7 @@ class ElfReaderImpl {
       LOG(ERROR) << "Could not read ELF header: " << path;
       return false;
     }
+    if (swap_) SwapFields(&header_);
 
     // Must be an executable, dynamic shared object or relocatable object
     if (header_.e_type != ET_EXEC &&
@@ -604,6 +669,7 @@ class ElfReaderImpl {
         LOG(ERROR) << "Failed to read first section header: " << path;
         return false;
       }
+      if (swap_) SwapFields(&first_section_header_);
     }
 
     // Dynamically allocate enough space to store the section headers
@@ -616,6 +682,9 @@ class ElfReaderImpl {
       LOG(ERROR) << "Could not read section headers: " << path;
       return false;
     }
+    if (swap_)
+      for (int i = 0; i < GetNumSections(); i++)
+        SwapFields(&section_headers_[i]);
 
     // Dynamically allocate enough space to store the program headers
     // and read them out of the file.
@@ -626,6 +695,9 @@ class ElfReaderImpl {
         program_headers_size) {
       LOG(ERROR) << "Could not read program headers: " << path
                  << " Continue anyway";
+    } else if (swap_) {
+      for (int i = 0; i < GetNumProgramHeaders(); i++)
+        SwapFields(&program_headers_[i]);
     }
 
     // Presize the sections array for efficiency.
@@ -684,6 +756,10 @@ class ElfReaderImpl {
   // True if this is a .dwp file.
   bool is_dwp_ {};
 
+  // True if the byte order of the file differs from the host's: the headers
+  // and symbols are swapped after reading.
+  bool swap_ {};
+
   DISALLOW_EVIL_CONSTRUCTORS(ElfReaderImpl);
 };
 
@@ -736,6 +812,14 @@ static bool IsElfFile(const int fd, const string &path) {
     return false;
   }
   return true;
+}
+
+bool ElfReader::IsBigEndian() const {
+  unsigned char header[EI_NIDENT];
+  if (fd_ < 0 || pread(fd_, header, sizeof(header), 0) != sizeof(header)
+      || memcmp(header, ELFMAG, SELFMAG) != 0)
+    return false;
+  return header[EI_DATA] == ELFDATA2MSB;
 }
 
 bool ElfReader::IsNativeElfFile() const {

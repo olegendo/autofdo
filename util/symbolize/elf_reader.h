@@ -52,6 +52,10 @@ class ElfReader {
   // Similar to IsNativeElfFile but checks if it's a 64-bit ELF file.
   bool IsElf64File() const;
 
+  // True if the ELF file is big endian (the file need not have the byte
+  // order of the host).
+  bool IsBigEndian() const;
+
   // Checks if it's an ELF file of type ET_DYN (shared object file).
   bool IsDynamicSharedObject();
 

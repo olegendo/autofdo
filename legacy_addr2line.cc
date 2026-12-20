@@ -76,7 +76,6 @@ Google3Addr2line::~Google3Addr2line() {
 }
 
 bool Google3Addr2line::Prepare() {
-  ByteReader reader(ENDIANNESS_LITTLE);
   int width;
   if (elf_->IsElf32File()) {
     width = 4;
@@ -86,6 +85,7 @@ bool Google3Addr2line::Prepare() {
     LOG(ERROR) << "'" << binary_name_ << "' is not an ELF file";
     return false;
   }
+  ByteReader reader(elf_->IsBigEndian() ? ENDIANNESS_BIG : ENDIANNESS_LITTLE);
   reader.SetAddressSize(width);
 
   SectionMap sections;
