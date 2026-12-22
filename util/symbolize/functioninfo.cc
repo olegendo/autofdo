@@ -86,6 +86,11 @@ bool CULineInfoHandler::ShouldAddAddress(uint64 address) const {
 
 void CULineInfoHandler::DefineDir(const char *name, uint32 dir_num) {
   // These should never come out of order, actually
+  if (dir_num == 0) {
+    // DWARF 5 defines entry 0, which replaces the placeholder.
+    (*dirs_)[0] = name;
+    return;
+  }
   CHECK_EQ(dir_num, dirs_->size());
   dirs_->push_back(name);
 }
@@ -96,7 +101,9 @@ void CULineInfoHandler::DefineFile(const char *name,
   // These should never come out of order, actually.
   CHECK_GE(dir_num, 0);
   CHECK_LT(dir_num, dirs_->size());
-  if (file_num == files_->size() || file_num == -1) {
+  if (file_num == 0) {
+    (*files_)[0] = std::make_pair(dir_num, name);
+  } else if (file_num == files_->size() || file_num == -1) {
     files_->push_back(std::make_pair(dir_num, name));
   } else {
     LOG(INFO) << "error in DefineFile";
