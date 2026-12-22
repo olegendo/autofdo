@@ -517,6 +517,12 @@ void InlineStackHandler::ProcessAttributeSigned(
         subprogram_stack_.back()->set_callsite_line(data);
         break;
 
+      case DW_AT_decl_line:
+        if (die_stack_.back() == DW_TAG_subprogram) {
+          subprogram_stack_.back()->set_callsite_line(data);
+        }
+        break;
+
       case DW_AT_decl_file:
         if (die_stack_.back() == DW_TAG_subprogram) SetDeclFile(data);
         break;
