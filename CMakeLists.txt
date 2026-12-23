@@ -26,6 +26,8 @@ function (execute_perf_protobuf)
 endfunction()
 
 function (build_gcov)
+  include(GNUInstallDirs)
+
   add_subdirectory(third_party/abseil)
   add_subdirectory(third_party/glog)
   add_subdirectory(third_party/googletest)
@@ -178,6 +180,9 @@ function (build_gcov)
     absl::flags_parse
     dump_gcov_lib
     glog)
+
+  install(TARGETS create_gcov dump_gcov profile_merger
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
     add_executable(addr2line_test addr2line_test.cc)
     target_link_libraries(addr2line_test
@@ -905,6 +910,13 @@ if (DEFINED ENABLE_TOOL)
    string(TOLOWER ${ENABLE_TOOL} enable_tool)
 else()
    set(enable_tool llvm)
+endif()
+
+if (${enable_tool} STREQUAL gcov)
+  # Link the bundled libraries statically.  Most of them have no install rule,
+  # so the installed tools would not find them.  The cache entry is set because
+  # glog defines it with the default ON.
+  set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build shared libraries" FORCE)
 endif()
 
 # perf protobuf is required by both tools.
